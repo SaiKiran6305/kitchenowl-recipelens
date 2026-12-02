@@ -4,9 +4,6 @@ name: CI deploy backend to Docker Hub
 on:
   # Triggers the workflow on push events but only for tags
   push:
-    branches: [ main ]
-    paths:
-      - backend/**
     tags:
       - "v*"
       - "beta-v*"
@@ -17,6 +14,7 @@ on:
 jobs:
   # This workflow contains a single job called "build"
   build:
+    if: vars.PUBLISH_DOCKER_HUB == 'true'
     # The type of runner that the job will run on
     runs-on: ubuntu-latest
 
