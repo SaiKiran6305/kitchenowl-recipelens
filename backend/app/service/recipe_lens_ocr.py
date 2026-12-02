@@ -3,6 +3,7 @@
 No upload or rendered page is kept after this function returns.
 """
 
+import base64
 import io
 import re
 import subprocess
@@ -100,3 +101,25 @@ def extract_printed_recipe_text(stream, filename: str) -> str:
         if not text:
             raise UnreadableRecipe("No readable printed text was found.")
         return text
+
+
+def preview_printed_recipe(stream, filename: str) -> str:
+    """Render a bounded PNG preview for the review screen; never persist the upload."""
+    extension = Path(filename or "").suffix.lower()
+    contents = stream.read(MAX_RECIPE_BYTES + 1)
+    if not contents or len(contents) > MAX_RECIPE_BYTES:
+        raise InvalidRecipeFile("Upload a nonempty file no larger than 10 MB.")
+    with tempfile.TemporaryDirectory(prefix="recipe-lens-preview-") as temporary:
+        directory = Path(temporary)
+        if extension == ".pdf":
+            image_path = _render_pdf(contents, directory)
+        elif extension in {".png", ".jpg", ".jpeg"}:
+            image_path = directory / "page.png"
+            _normalize_image(contents, image_path, "PNG" if extension == ".png" else "JPEG")
+        else:
+            raise InvalidRecipeFile("Use a PNG, JPEG, or single-page PDF.")
+        with Image.open(image_path) as image:
+            image.thumbnail((900, 1200))
+            output = io.BytesIO()
+            image.convert("RGB").save(output, format="PNG")
+        return base64.b64encode(output.getvalue()).decode("ascii")

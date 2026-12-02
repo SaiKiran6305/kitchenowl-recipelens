@@ -56,6 +56,23 @@ def test_draft_returns_review_contract_without_writes(
     assert (Recipe.query.count(), Item.query.count()) == before
 
 
+def test_draft_includes_temporary_source_preview(
+    user_client_with_household, household_id
+):
+    with (
+        patch(OCR_PATH, return_value=SOURCE),
+        patch(
+            "app.controller.recipe.recipe_controller.preview_printed_recipe",
+            return_value="cG5n",
+        ) as preview,
+    ):
+        response = upload(user_client_with_household, household_id)
+    assert response.status_code == 200
+    assert response.get_json()["source_preview_png"] == "cG5n"
+    preview.assert_called_once()
+    assert Recipe.query.count() == 0
+
+
 def test_incomplete_draft_is_editable_but_has_no_payload(
     user_client_with_household, household_id
 ):

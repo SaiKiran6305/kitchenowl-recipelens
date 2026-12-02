@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +36,7 @@ class _RecipeLensUploadPageState extends State<RecipeLensUploadPage> {
   final Map<int, Item> suggestedItems = {};
   String? error;
   String? filename;
+  Uint8List? sourceImage;
   Map<String, dynamic>? result;
   List<String> ingredientLines = [];
   final Map<int, RecipeItem> matchedItems = {};
@@ -72,6 +74,7 @@ class _RecipeLensUploadPageState extends State<RecipeLensUploadPage> {
       error = null;
       result = null;
       filename = picked.name;
+      sourceImage = null;
       matchedItems.clear();
       suggestedItems.clear();
       suggestionGeneration++;
@@ -103,7 +106,12 @@ class _RecipeLensUploadPageState extends State<RecipeLensUploadPage> {
       instructions.text = (draft['instructions'] as List<dynamic>? ?? [])
           .map((e) => e.toString())
           .join('\n');
-      setState(() => result = body);
+      setState(() {
+        result = body;
+        final preview = body['source_preview_png'];
+        sourceImage = preview is String ? base64Decode(preview) :
+            (picked.name.toLowerCase().endsWith('.pdf') ? null : bytes);
+      });
     } catch (_) {
       if (mounted)
         setState(() => error = 'Could not scan this file. Try again.');
@@ -116,12 +124,14 @@ class _RecipeLensUploadPageState extends State<RecipeLensUploadPage> {
     TextEditingController controller,
     String label, {
     int max = 10080,
+    int min = 0,
+    bool mustEnter = false,
   }) {
     final raw = controller.text.trim();
-    if (raw.isEmpty) return 0;
+    if (raw.isEmpty && !mustEnter) return 0;
     final value = int.tryParse(raw);
-    if (value == null || value < 0 || value > max) {
-      throw FormatException('$label must be a whole number from 0 to $max.');
+    if (value == null || value < min || value > max) {
+      throw FormatException('$label must be a whole number from $min to $max.');
     }
     return value;
   }
@@ -187,7 +197,7 @@ class _RecipeLensUploadPageState extends State<RecipeLensUploadPage> {
       if (instructions.text.trim().isEmpty) {
         throw const FormatException('Enter at least one instruction.');
       }
-      _number(servings, 'Servings', max: 1000);
+      _number(servings, 'Servings', min: 1, max: 1000, mustEnter: true);
       _number(prepTime, 'Prep time');
       _number(cookTime, 'Cook time');
       final lines = ingredients.text
@@ -240,12 +250,21 @@ class _RecipeLensUploadPageState extends State<RecipeLensUploadPage> {
       setState(() => error = 'Match every ingredient before continuing.');
       return;
     }
-    final prep = _number(prepTime, 'Prep time')!;
-    final cook = _number(cookTime, 'Cook time')!;
+    int prep;
+    int cook;
+    int yieldCount;
+    try {
+      prep = _number(prepTime, 'Prep time')!;
+      cook = _number(cookTime, 'Cook time')!;
+      yieldCount = _number(servings, 'Servings', min: 1, max: 1000, mustEnter: true)!;
+    } on FormatException catch (e) {
+      setState(() => error = e.message);
+      return;
+    }
     final recipe = Recipe(
       name: title.text.trim(),
       description: instructions.text.trim(),
-      yields: _number(servings, 'Servings', max: 1000)!,
+      yields: yieldCount,
       prepTime: prep,
       cookTime: cook,
       time: prep + cook,
@@ -341,6 +360,14 @@ class _RecipeLensUploadPageState extends State<RecipeLensUploadPage> {
                                 .join('\n'),
                           ),
                         ),
+                      if (sourceImage != null) ...[
+                        const SizedBox(height: 12),
+                        Text('Original page', style: Theme.of(context).textTheme.titleMedium),
+                        Semantics(
+                          label: 'Original uploaded recipe image for comparison',
+                          child: Image.memory(sourceImage!, height: 300, fit: BoxFit.contain),
+                        ),
+                      ],
                       ExpansionTile(
                         title: const Text('Original recognized text'),
                         children: [
