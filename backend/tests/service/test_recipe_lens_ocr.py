@@ -1,3 +1,4 @@
+import base64
 import io
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ from app.service.recipe_lens_ocr import (
     InvalidRecipeFile,
     UnreadableRecipe,
     extract_printed_recipe_text,
+    preview_printed_recipe,
 )
 
 
@@ -52,3 +54,12 @@ def test_blank_ocr_result_is_distinct_from_invalid_file():
     with patch("app.service.recipe_lens_ocr._run", return_value="  \n"):
         with pytest.raises(UnreadableRecipe):
             extract_printed_recipe_text(io.BytesIO(image_bytes()), "scan.png")
+
+
+def test_preview_is_valid_png_and_rejects_unsupported_file():
+    preview = preview_printed_recipe(io.BytesIO(image_bytes()), "recipe.png")
+    with Image.open(io.BytesIO(base64.b64decode(preview))) as rendered:
+        assert rendered.format == "PNG"
+        assert rendered.size == (100, 50)
+    with pytest.raises(InvalidRecipeFile):
+        preview_printed_recipe(io.BytesIO(b"text"), "recipe.txt")
