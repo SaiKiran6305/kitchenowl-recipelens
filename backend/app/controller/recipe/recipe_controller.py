@@ -17,6 +17,7 @@ from app.service.recipe_lens_ocr import (
     OCRUnavailable,
     UnreadableRecipe,
     extract_printed_recipe_text,
+    preview_printed_recipe,
 )
 from .schemas import (
     SearchByNameRequest,
@@ -62,6 +63,12 @@ def scanRecipeDraft(household_id):
     try:
         text = extract_printed_recipe_text(uploaded.stream, uploaded.filename)
         result = build_recipe_draft(text)
+        uploaded.stream.seek(0)
+        try:
+            result["source_preview_png"] = preview_printed_recipe(uploaded.stream, uploaded.filename)
+        except (InvalidRecipeFile, OCRUnavailable):
+            # A valid OCR draft remains reviewable if preview rendering fails.
+            pass
     except InvalidRecipeFile as exc:
         return jsonify({"error": str(exc)}), 400
     except (UnreadableRecipe, InvalidDraft) as exc:
